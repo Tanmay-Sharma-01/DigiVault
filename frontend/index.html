@@ -1,0 +1,714 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0" />
+<title>Digital Vault — Security System</title>
+<style>
+  /* ── Tokens ──────────────────────────────────────────────── */
+  :root {
+    --bg:         #0a0d14;
+    --surface:    #111827;
+    --surface2:   #1a2035;
+    --border:     #1e2d45;
+    --accent:     #00d4ff;
+    --accent2:    #7c3aed;
+    --green:      #00ff88;
+    --red:        #ff4560;
+    --yellow:     #fbbf24;
+    --text:       #e2e8f0;
+    --muted:      #64748b;
+    --font-mono:  'JetBrains Mono', 'Fira Code', 'Courier New', monospace;
+    --font-ui:    'Inter', system-ui, sans-serif;
+    --radius:     8px;
+    --glow:       0 0 20px rgba(0,212,255,.25);
+  }
+
+  /* ── Reset ───────────────────────────────────────────────── */
+  *, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
+  html { scroll-behavior: smooth; }
+  body {
+    background: var(--bg);
+    color: var(--text);
+    font-family: var(--font-ui);
+    min-height: 100vh;
+    overflow-x: hidden;
+  }
+
+  /* ── Grid noise overlay ──────────────────────────────────── */
+  body::before {
+    content: '';
+    position: fixed; inset: 0;
+    background-image:
+      linear-gradient(rgba(0,212,255,.03) 1px, transparent 1px),
+      linear-gradient(90deg, rgba(0,212,255,.03) 1px, transparent 1px);
+    background-size: 40px 40px;
+    pointer-events: none;
+    z-index: 0;
+  }
+
+  /* ── Layout ──────────────────────────────────────────────── */
+  .app { position: relative; z-index: 1; max-width: 900px; margin: 0 auto; padding: 24px 16px; }
+
+  /* ── Header ──────────────────────────────────────────────── */
+  .header {
+    display: flex; align-items: center; justify-content: space-between;
+    padding: 20px 28px;
+    background: var(--surface);
+    border: 1px solid var(--border);
+    border-radius: var(--radius);
+    margin-bottom: 24px;
+    box-shadow: var(--glow);
+  }
+  .header-brand { display: flex; align-items: center; gap: 12px; }
+  .header-brand .icon { font-size: 28px; }
+  .header-brand h1 {
+    font-family: var(--font-mono);
+    font-size: 18px; font-weight: 700;
+    letter-spacing: .08em;
+    color: var(--accent);
+    text-shadow: 0 0 12px rgba(0,212,255,.5);
+  }
+  .header-brand span { display: block; font-size: 11px; color: var(--muted); letter-spacing: .1em; margin-top: 2px; }
+  .header-right { display: flex; align-items: center; gap: 10px; }
+  .session-timer {
+    font-family: var(--font-mono); font-size: 12px;
+    color: var(--yellow); background: rgba(251,191,36,.1);
+    border: 1px solid rgba(251,191,36,.3); border-radius: 20px;
+    padding: 4px 12px; display: none;
+  }
+  .session-timer.danger { color: var(--red); background: rgba(255,69,96,.1); border-color: rgba(255,69,96,.3); animation: pulse 1s infinite; }
+  .user-badge {
+    font-family: var(--font-mono); font-size: 13px;
+    color: var(--green); background: rgba(0,255,136,.08);
+    border: 1px solid rgba(0,255,136,.25); border-radius: 20px;
+    padding: 4px 14px; display: none;
+  }
+
+  /* ── Cards ───────────────────────────────────────────────── */
+  .card {
+    background: var(--surface);
+    border: 1px solid var(--border);
+    border-radius: var(--radius);
+    padding: 32px;
+    margin-bottom: 20px;
+  }
+  .card-title {
+    font-family: var(--font-mono); font-size: 13px; font-weight: 600;
+    letter-spacing: .12em; text-transform: uppercase;
+    color: var(--accent); margin-bottom: 24px;
+    display: flex; align-items: center; gap: 8px;
+  }
+  .card-title::after {
+    content: ''; flex: 1; height: 1px; background: var(--border);
+  }
+
+  /* ── Forms ───────────────────────────────────────────────── */
+  .form-group { margin-bottom: 18px; }
+  label {
+    display: block; font-size: 12px; font-weight: 500;
+    letter-spacing: .06em; color: var(--muted);
+    margin-bottom: 6px; text-transform: uppercase;
+  }
+  input, textarea {
+    width: 100%;
+    background: var(--bg);
+    border: 1px solid var(--border);
+    border-radius: 6px;
+    color: var(--text);
+    font-family: var(--font-mono);
+    font-size: 14px;
+    padding: 10px 14px;
+    transition: border-color .2s, box-shadow .2s;
+    outline: none;
+  }
+  input:focus, textarea:focus {
+    border-color: var(--accent);
+    box-shadow: 0 0 0 2px rgba(0,212,255,.15);
+  }
+  textarea { resize: vertical; min-height: 90px; }
+
+  /* Password strength meter */
+  .strength-bar {
+    height: 4px; border-radius: 2px; margin-top: 8px;
+    background: var(--border); overflow: hidden;
+  }
+  .strength-fill {
+    height: 100%; width: 0%; border-radius: 2px;
+    transition: width .35s ease, background .35s ease;
+  }
+  .strength-label { font-size: 11px; margin-top: 4px; }
+
+  /* ── Buttons ─────────────────────────────────────────────── */
+  .btn {
+    display: inline-flex; align-items: center; gap: 6px;
+    border: none; border-radius: 6px;
+    font-family: var(--font-mono); font-size: 13px; font-weight: 600;
+    letter-spacing: .06em; cursor: pointer;
+    padding: 10px 20px; transition: all .2s;
+  }
+  .btn-primary {
+    background: var(--accent); color: #000;
+    box-shadow: 0 0 16px rgba(0,212,255,.35);
+  }
+  .btn-primary:hover { background: #33ddff; transform: translateY(-1px); box-shadow: 0 0 24px rgba(0,212,255,.5); }
+  .btn-danger { background: rgba(255,69,96,.15); color: var(--red); border: 1px solid rgba(255,69,96,.3); }
+  .btn-danger:hover { background: rgba(255,69,96,.25); }
+  .btn-ghost { background: var(--surface2); color: var(--text); border: 1px solid var(--border); }
+  .btn-ghost:hover { border-color: var(--accent); color: var(--accent); }
+  .btn-sm { padding: 6px 12px; font-size: 12px; }
+  .btn:disabled { opacity: .4; cursor: not-allowed; transform: none !important; }
+  .btn-full { width: 100%; justify-content: center; }
+
+  /* ── Tabs ────────────────────────────────────────────────── */
+  .tabs { display: flex; gap: 4px; margin-bottom: 28px; }
+  .tab {
+    flex: 1; padding: 10px; text-align: center;
+    background: var(--surface2); border: 1px solid var(--border); border-radius: 6px;
+    font-family: var(--font-mono); font-size: 13px; cursor: pointer;
+    color: var(--muted); transition: all .2s;
+  }
+  .tab.active { background: rgba(0,212,255,.1); border-color: var(--accent); color: var(--accent); }
+
+  /* ── Toast ───────────────────────────────────────────────── */
+  #toast-container {
+    position: fixed; top: 20px; right: 20px; z-index: 9999;
+    display: flex; flex-direction: column; gap: 8px;
+  }
+  .toast {
+    padding: 12px 18px; border-radius: 6px; font-size: 13px;
+    font-family: var(--font-mono); max-width: 340px;
+    border-left: 3px solid; animation: slide-in .3s ease;
+    box-shadow: 0 4px 20px rgba(0,0,0,.5);
+  }
+  .toast-success { background: #0d1f14; border-color: var(--green); color: var(--green); }
+  .toast-error   { background: #1f0d0d; border-color: var(--red);   color: var(--red);   }
+  .toast-info    { background: #0d1524; border-color: var(--accent); color: var(--accent); }
+  .toast-warn    { background: #1f1a0d; border-color: var(--yellow); color: var(--yellow); }
+
+  /* ── Notes grid ──────────────────────────────────────────── */
+  .notes-toolbar {
+    display: flex; gap: 10px; margin-bottom: 20px; align-items: center;
+  }
+  .notes-toolbar input { flex: 1; }
+  .notes-grid {
+    display: grid; grid-template-columns: repeat(auto-fill, minmax(240px, 1fr));
+    gap: 14px;
+  }
+  .note-card {
+    background: var(--surface2); border: 1px solid var(--border);
+    border-radius: 8px; padding: 16px; position: relative;
+    transition: border-color .2s, transform .15s;
+    animation: fade-in .25s ease;
+  }
+  .note-card:hover { border-color: var(--accent2); transform: translateY(-2px); }
+  .note-card h3 {
+    font-family: var(--font-mono); font-size: 13px; font-weight: 600;
+    color: var(--accent); margin-bottom: 8px;
+    white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
+  }
+  .note-card p { font-size: 13px; color: var(--muted); line-height: 1.6; word-break: break-all; }
+  .note-card .note-meta {
+    font-size: 10px; color: var(--muted); margin-top: 10px;
+    font-family: var(--font-mono); letter-spacing: .04em;
+  }
+  .note-card .note-actions {
+    position: absolute; top: 10px; right: 10px; display: flex; gap: 6px;
+    opacity: 0; transition: opacity .2s;
+  }
+  .note-card:hover .note-actions { opacity: 1; }
+  .note-empty {
+    grid-column: 1/-1; text-align: center;
+    padding: 48px; color: var(--muted);
+    font-family: var(--font-mono); font-size: 13px;
+  }
+  .note-empty .icon { font-size: 40px; display: block; margin-bottom: 12px; }
+
+  /* ── Vault screen ────────────────────────────────────────── */
+  #vault-screen { display: none; }
+  .vault-header {
+    display: flex; align-items: center; justify-content: space-between; margin-bottom: 24px;
+  }
+  .vault-title { font-family: var(--font-mono); font-size: 20px; font-weight: 700; color: var(--accent); }
+  .vault-stats { display: flex; gap: 16px; }
+  .stat { text-align: center; }
+  .stat-val { font-family: var(--font-mono); font-size: 22px; font-weight: 700; color: var(--green); }
+  .stat-label { font-size: 10px; color: var(--muted); text-transform: uppercase; letter-spacing: .08em; }
+
+  /* ── Add note panel ──────────────────────────────────────── */
+  .add-note-panel {
+    background: var(--surface2); border: 1px solid var(--border);
+    border-radius: 8px; padding: 20px; margin-bottom: 24px;
+    display: none;
+  }
+  .add-note-panel.open { display: block; animation: fade-in .2s ease; }
+
+  /* ── Lock overlay ────────────────────────────────────────── */
+  #lock-overlay {
+    position: fixed; inset: 0; background: rgba(10,13,20,.95);
+    z-index: 100; display: none;
+    flex-direction: column; align-items: center; justify-content: center;
+    gap: 16px; font-family: var(--font-mono);
+  }
+  #lock-overlay.show { display: flex; }
+  #lock-overlay .lock-icon { font-size: 64px; }
+  #lock-overlay h2 { color: var(--red); font-size: 22px; }
+  #lock-overlay p  { color: var(--muted); font-size: 14px; text-align: center; }
+  #lock-countdown  { color: var(--yellow); font-size: 28px; font-weight: 700; }
+
+  /* ── Animations ──────────────────────────────────────────── */
+  @keyframes slide-in { from { opacity: 0; transform: translateX(20px); } to { opacity: 1; transform: none; } }
+  @keyframes fade-in  { from { opacity: 0; transform: translateY(8px); } to { opacity: 1; transform: none; } }
+  @keyframes pulse    { 0%,100% { opacity: 1; } 50% { opacity: .5; } }
+
+  /* ── Misc ────────────────────────────────────────────────── */
+  .divider { height: 1px; background: var(--border); margin: 20px 0; }
+  .row { display: flex; gap: 12px; }
+  .row > * { flex: 1; }
+  .text-muted { color: var(--muted); font-size: 13px; }
+  .encrypt-badge {
+    display: inline-flex; align-items: center; gap: 4px;
+    font-size: 11px; color: var(--green);
+    background: rgba(0,255,136,.07); border: 1px solid rgba(0,255,136,.2);
+    border-radius: 4px; padding: 2px 8px; font-family: var(--font-mono);
+  }
+</style>
+</head>
+<body>
+
+<!-- ── Toast container ──────────────────────────────────────── -->
+<div id="toast-container"></div>
+
+<!-- ── Lock overlay ─────────────────────────────────────────── -->
+<div id="lock-overlay">
+  <div class="lock-icon">🔒</div>
+  <h2>Account Locked</h2>
+  <p>Too many failed login attempts.<br>Your account will unlock in:</p>
+  <div id="lock-countdown">5:00</div>
+  <button class="btn btn-ghost" onclick="hideLock()">Back to Login</button>
+</div>
+
+<div class="app">
+
+  <!-- ── Header ────────────────────────────────────────────── -->
+  <header class="header">
+    <div class="header-brand">
+      <span class="icon">🏦</span>
+      <div>
+        <h1>DIGITAL VAULT</h1>
+        <span>Security System v1.0</span>
+      </div>
+    </div>
+    <div class="header-right">
+      <div class="session-timer" id="session-timer">⏱ <span id="timer-val">2:00</span></div>
+      <div class="user-badge" id="user-badge">👤 <span id="badge-username"></span></div>
+      <button class="btn btn-danger btn-sm" id="logout-btn" style="display:none" onclick="logout()">Logout</button>
+    </div>
+  </header>
+
+  <!-- ── Auth screen ───────────────────────────────────────── -->
+  <div id="auth-screen">
+    <div class="card">
+      <div class="tabs">
+        <div class="tab active" onclick="switchTab('login')">🔑 Login</div>
+        <div class="tab" onclick="switchTab('register')">➕ Register</div>
+      </div>
+
+      <!-- Login form -->
+      <div id="login-form">
+        <div class="card-title">🔐 Vault Access</div>
+        <div class="form-group">
+          <label>Username</label>
+          <input id="l-username" type="text" placeholder="your_username" autocomplete="username" />
+        </div>
+        <div class="form-group">
+          <label>Password</label>
+          <input id="l-password" type="password" placeholder="••••••••" autocomplete="current-password"
+                 onkeydown="if(event.key==='Enter') doLogin()" />
+        </div>
+        <button class="btn btn-primary btn-full" onclick="doLogin()">Unlock Vault →</button>
+      </div>
+
+      <!-- Register form -->
+      <div id="register-form" style="display:none">
+        <div class="card-title">🛡 Create Account</div>
+        <div class="form-group">
+          <label>Username <span class="text-muted">(letters, numbers, underscore)</span></label>
+          <input id="r-username" type="text" placeholder="your_username" autocomplete="username" />
+        </div>
+        <div class="form-group">
+          <label>Password</label>
+          <input id="r-password" type="password" placeholder="••••••••" autocomplete="new-password"
+                 oninput="liveStrength(this.value)" />
+          <div class="strength-bar"><div class="strength-fill" id="s-fill"></div></div>
+          <div class="strength-label" id="s-label"></div>
+        </div>
+        <div class="form-group">
+          <label>Confirm Password</label>
+          <input id="r-confirm" type="password" placeholder="••••••••" autocomplete="new-password"
+                 onkeydown="if(event.key==='Enter') doRegister()" />
+        </div>
+        <div style="margin-bottom:16px; padding:12px; background:var(--surface2); border-radius:6px; font-size:12px; color:var(--muted); font-family:var(--font-mono); line-height:1.8;">
+          ✦ Min 8 chars &nbsp;·&nbsp; ✦ Uppercase &amp; lowercase &nbsp;·&nbsp; ✦ Number &nbsp;·&nbsp; ✦ Special char
+        </div>
+        <button class="btn btn-primary btn-full" onclick="doRegister()">Create Vault →</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- ── Vault screen ──────────────────────────────────────── -->
+  <div id="vault-screen">
+
+    <div class="vault-header">
+      <div>
+        <div class="vault-title">🗄 My Vault</div>
+        <div style="font-size:12px; color:var(--muted); font-family:var(--font-mono); margin-top:4px;">
+          <span class="encrypt-badge">🔒 AES-XOR Encrypted</span>
+          &nbsp; All notes are encrypted at rest
+        </div>
+      </div>
+      <div class="vault-stats">
+        <div class="stat">
+          <div class="stat-val" id="note-count">0</div>
+          <div class="stat-label">Notes</div>
+        </div>
+      </div>
+    </div>
+
+    <!-- Add note toggle -->
+    <div style="margin-bottom:14px; display:flex; gap:10px; align-items:center;">
+      <button class="btn btn-primary" onclick="toggleAddNote()">＋ Add Note</button>
+      <button class="btn btn-ghost btn-sm" onclick="exportNotes()">⬇ Export JSON</button>
+    </div>
+
+    <!-- Add note panel -->
+    <div class="add-note-panel" id="add-note-panel">
+      <div class="card-title" style="margin-bottom:16px;">📝 New Note</div>
+      <div class="row">
+        <div class="form-group">
+          <label>Title</label>
+          <input id="n-title" type="text" placeholder="e.g. Bank PIN" />
+        </div>
+      </div>
+      <div class="form-group">
+        <label>Content (will be encrypted)</label>
+        <textarea id="n-content" placeholder="Store your secret here..."></textarea>
+      </div>
+      <div style="display:flex; gap:10px;">
+        <button class="btn btn-primary" onclick="addNote()">Save Note</button>
+        <button class="btn btn-ghost" onclick="toggleAddNote()">Cancel</button>
+      </div>
+    </div>
+
+    <!-- Notes toolbar -->
+    <div class="notes-toolbar">
+      <input id="search-input" type="text" placeholder="🔍 Search notes by title..."
+             oninput="searchNotes(this.value)" />
+      <button class="btn btn-ghost btn-sm" onclick="loadNotes()">↻ Refresh</button>
+    </div>
+
+    <!-- Notes grid -->
+    <div class="notes-grid" id="notes-grid">
+      <div class="note-empty"><span class="icon">🔐</span>Your vault is empty.<br>Add your first secret note above.</div>
+    </div>
+
+  </div><!-- /vault-screen -->
+
+</div><!-- /app -->
+
+<script>
+/* ── State ──────────────────────────────────────────────────── */
+const API = window.location.protocol === 'file:'
+  ? 'http://localhost:5000/api'
+  : `${window.location.origin}/api`;
+let sessionToken = null;
+let currentUser  = null;
+let sessionInterval = null;
+let lockInterval    = null;
+let allNotes = [];
+
+/* ── Helpers ────────────────────────────────────────────────── */
+function toast(msg, type = 'info', duration = 3500) {
+  const el = document.createElement('div');
+  el.className = `toast toast-${type}`;
+  el.textContent = msg;
+  document.getElementById('toast-container').appendChild(el);
+  setTimeout(() => el.remove(), duration);
+}
+
+async function api(method, path, body = null) {
+  const opts = {
+    method,
+    headers: { 'Content-Type': 'application/json' },
+  };
+  if (sessionToken) opts.headers['X-Session-Token'] = sessionToken;
+  if (body)         opts.body = JSON.stringify(body);
+  const res  = await fetch(API + path, opts);
+  const data = await res.json();
+  if (res.status === 401 && data.timeout) {
+    handleTimeout();
+    throw new Error('Session timeout');
+  }
+  return { ok: res.ok, status: res.status, data };
+}
+
+/* ── Auth tab switch ────────────────────────────────────────── */
+function switchTab(tab) {
+  document.querySelectorAll('.tab').forEach((t, i) => {
+    t.classList.toggle('active', (i === 0) === (tab === 'login'));
+  });
+  document.getElementById('login-form').style.display    = tab === 'login'    ? '' : 'none';
+  document.getElementById('register-form').style.display = tab === 'register' ? '' : 'none';
+}
+
+/* ── Password strength (live) ───────────────────────────────── */
+async function liveStrength(pwd) {
+  if (!pwd) {
+    document.getElementById('s-fill').style.width = '0';
+    document.getElementById('s-label').textContent = '';
+    return;
+  }
+  try {
+    const { data } = await api('POST', '/password-strength', { password: pwd });
+    const fill  = document.getElementById('s-fill');
+    const label = document.getElementById('s-label');
+    const map = {
+      weak:   { w: '33%',  bg: '#ff4560', text: '⚠ Weak — add uppercase, numbers, symbols' },
+      medium: { w: '66%',  bg: '#fbbf24', text: '~ Medium — getting there!' },
+      strong: { w: '100%', bg: '#00ff88', text: '✓ Strong password' },
+    };
+    const s = map[data.strength] || map.weak;
+    fill.style.width      = s.w;
+    fill.style.background = s.bg;
+    label.textContent     = s.text;
+    label.style.color     = s.bg;
+  } catch(_) {}
+}
+
+/* ── Register ───────────────────────────────────────────────── */
+async function doRegister() {
+  const username = document.getElementById('r-username').value.trim();
+  const password = document.getElementById('r-password').value;
+  const confirm  = document.getElementById('r-confirm').value;
+  if (!username || !password) return toast('Please fill all fields.', 'error');
+  if (password !== confirm)   return toast('Passwords do not match.', 'error');
+  try {
+    const { ok, data } = await api('POST', '/register', { username, password });
+    if (ok) {
+      toast(data.message, 'success');
+      switchTab('login');
+      document.getElementById('l-username').value = username;
+    } else {
+      toast(data.error, 'error');
+    }
+  } catch(e) { toast('Connection error — is the backend running?', 'error'); }
+}
+
+/* ── Login ──────────────────────────────────────────────────── */
+async function doLogin() {
+  const username = document.getElementById('l-username').value.trim();
+  const password = document.getElementById('l-password').value;
+  if (!username || !password) return toast('Please enter credentials.', 'error');
+  try {
+    const { ok, status, data } = await api('POST', '/login', { username, password });
+    if (ok) {
+      sessionToken = data.token;
+      currentUser  = data.username;
+      toast(data.message, 'success');
+      enterVault();
+    } else if (data.locked) {
+      const remaining = data.remaining || 300;
+      showLock(remaining);
+    } else {
+      toast(data.error, 'error');
+    }
+  } catch(e) { toast('Connection error — is the backend running?', 'error'); }
+}
+
+/* ── Vault entry ────────────────────────────────────────────── */
+function enterVault() {
+  document.getElementById('auth-screen').style.display  = 'none';
+  document.getElementById('vault-screen').style.display = 'block';
+  document.getElementById('user-badge').style.display   = 'inline-flex';
+  document.getElementById('badge-username').textContent  = currentUser;
+  document.getElementById('logout-btn').style.display   = '';
+  startSessionTimer();
+  loadNotes();
+}
+
+/* ── Logout ─────────────────────────────────────────────────── */
+async function logout() {
+  try { await api('POST', '/logout'); } catch(_) {}
+  resetState();
+  toast('Logged out. See you next time!', 'info');
+}
+
+function handleTimeout() {
+  resetState();
+  toast('[Session Timeout] You were logged out due to inactivity. Please login again.', 'warn', 5000);
+}
+
+function resetState() {
+  sessionToken = null; currentUser = null; allNotes = [];
+  document.getElementById('auth-screen').style.display  = '';
+  document.getElementById('vault-screen').style.display = 'none';
+  document.getElementById('user-badge').style.display   = 'none';
+  document.getElementById('logout-btn').style.display   = 'none';
+  document.getElementById('session-timer').style.display = 'none';
+  clearInterval(sessionInterval);
+  document.getElementById('l-password').value = '';
+}
+
+/* ── Session Timer ──────────────────────────────────────────── */
+function startSessionTimer() {
+  const timerEl = document.getElementById('session-timer');
+  const valEl   = document.getElementById('timer-val');
+  timerEl.style.display = 'inline-flex';
+
+  let remaining = 120;
+  clearInterval(sessionInterval);
+
+  // Ping every 10s to get server-side remaining time
+  const ping = async () => {
+    try {
+      const { ok, data } = await api('GET', '/session/ping');
+      if (ok) remaining = data.remaining;
+    } catch(_) {}
+  };
+
+  sessionInterval = setInterval(async () => {
+    remaining--;
+    if (remaining % 10 === 0) await ping();
+    const m = Math.floor(remaining / 60);
+    const s = remaining % 60;
+    valEl.textContent = `${m}:${s.toString().padStart(2,'0')}`;
+    timerEl.classList.toggle('danger', remaining <= 20);
+    if (remaining <= 0) { clearInterval(sessionInterval); handleTimeout(); }
+  }, 1000);
+}
+
+/* ── Account lock overlay ───────────────────────────────────── */
+function showLock(seconds) {
+  document.getElementById('lock-overlay').classList.add('show');
+  clearInterval(lockInterval);
+  let rem = seconds;
+  const update = () => {
+    const m = Math.floor(rem / 60), s = rem % 60;
+    document.getElementById('lock-countdown').textContent = `${m}:${s.toString().padStart(2,'0')}`;
+    if (rem <= 0) { clearInterval(lockInterval); hideLock(); }
+    rem--;
+  };
+  update();
+  lockInterval = setInterval(update, 1000);
+}
+
+function hideLock() {
+  document.getElementById('lock-overlay').classList.remove('show');
+  clearInterval(lockInterval);
+}
+
+/* ── Notes ──────────────────────────────────────────────────── */
+async function loadNotes() {
+  try {
+    const { ok, data } = await api('GET', '/notes');
+    if (ok) {
+      allNotes = data.notes;
+      renderNotes(allNotes);
+    }
+  } catch(_) {}
+}
+
+function renderNotes(notes) {
+  document.getElementById('note-count').textContent = notes.length;
+  const grid = document.getElementById('notes-grid');
+  if (!notes.length) {
+    grid.innerHTML = `<div class="note-empty"><span class="icon">🔐</span>Your vault is empty.<br>Add your first secret note above.</div>`;
+    return;
+  }
+  grid.innerHTML = notes.map(n => `
+    <div class="note-card">
+      <h3 title="${esc(n.title)}">${esc(n.title)}</h3>
+      <p>${esc(n.content)}</p>
+      <div class="note-meta">📅 ${formatDate(n.created_at)}</div>
+      <div class="note-actions">
+        <button class="btn btn-danger btn-sm" onclick="deleteNote('${n.id}', '${esc(n.title)}')">✕</button>
+      </div>
+    </div>
+  `).join('');
+}
+
+function esc(s) {
+  return String(s).replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;').replace(/"/g,'&quot;');
+}
+
+function formatDate(iso) {
+  if (!iso) return '';
+  const d = new Date(iso);
+  return d.toLocaleString([], { dateStyle: 'medium', timeStyle: 'short' });
+}
+
+function toggleAddNote() {
+  const panel = document.getElementById('add-note-panel');
+  panel.classList.toggle('open');
+  if (panel.classList.contains('open')) document.getElementById('n-title').focus();
+}
+
+async function addNote() {
+  const title   = document.getElementById('n-title').value.trim();
+  const content = document.getElementById('n-content').value;
+  if (!title || !content) return toast('Title and content are required.', 'error');
+  try {
+    const { ok, data } = await api('POST', '/notes', { title, content });
+    if (ok) {
+      toast('Note saved.', 'success');
+      document.getElementById('n-title').value = '';
+      document.getElementById('n-content').value = '';
+      document.getElementById('add-note-panel').classList.remove('open');
+      loadNotes();
+    } else {
+      toast(data.error || 'Failed to save note.', 'error');
+    }
+  } catch(_) { toast('Failed to save note.', 'error'); }
+}
+
+async function deleteNote(id, title) {
+  if (!confirm(`Delete note "${title}"? This cannot be undone.`)) return;
+  try {
+    const { ok, data } = await api('DELETE', `/notes/${id}`);
+    if (ok) { toast('Note deleted.', 'info'); loadNotes(); }
+    else     toast(data.error, 'error');
+  } catch(_) { toast('Failed to delete.', 'error'); }
+}
+
+let searchTimeout;
+function searchNotes(q) {
+  clearTimeout(searchTimeout);
+  searchTimeout = setTimeout(async () => {
+    if (!q.trim()) { renderNotes(allNotes); return; }
+    try {
+      const { ok, data } = await api('GET', `/notes/search?q=${encodeURIComponent(q)}`);
+      if (ok) renderNotes(data.notes);
+    } catch(_) {}
+  }, 300);
+}
+
+async function exportNotes() {
+  try {
+    const { ok, data } = await api('GET', '/notes/export');
+    if (!ok) return toast('Export failed.', 'error');
+    const blob = new Blob([JSON.stringify(data, null, 2)], { type: 'application/json' });
+    const url  = URL.createObjectURL(blob);
+    const a    = document.createElement('a');
+    a.href = url; a.download = `vault-export-${currentUser}.json`; a.click();
+    URL.revokeObjectURL(url);
+    toast('Notes exported!', 'success');
+  } catch(_) { toast('Export failed.', 'error'); }
+}
+
+/* ── Keyboard shortcuts ─────────────────────────────────────── */
+document.addEventListener('keydown', e => {
+  if (e.key === 'Escape') document.getElementById('add-note-panel').classList.remove('open');
+});
+</script>
+</body>
+</html>

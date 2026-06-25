@@ -1,0 +1,31 @@
+# Runtime data (password hashes, encrypted notes, sessions, encryption key)
+data/users.json
+data/sessions.json
+data/secret.key
+
+# Python
+__pycache__/
+*.py[cod]
+*$py.class
+*.so
+.Python
+venv/
+.venv/
+env/
+.env
+.env.*
+
+# IDE / OS
+.vscode/
+.idea/
+*.swp
+.DS_Store
+Thumbs.db
+
+# Flask / logs
+*.log
+instance/
+.pytest_cache/
+
+# Cursor / local assets
+assets/
